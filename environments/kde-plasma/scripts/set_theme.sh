@@ -2,5 +2,5 @@
 
 cp -r ../src/. ~/
 
-plasma-apply-lookandfeel lexamania-dark
+plasma-apply-lookandfeel traummaus-dark
 systemctl --user restart plasma-plasmashell
