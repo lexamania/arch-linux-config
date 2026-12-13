@@ -3,6 +3,7 @@
 custompacks="
     arch-install-scripts
     awk
+    base-devel
     dosfstools
     e2fsprogs
     erofs-utils
@@ -14,6 +15,7 @@ custompacks="
     mtools
     openssl
     pacman
+    pacman-contrib
     sed
     squashfs-tools"
 sudo pacman --needed --noconfirm -S $custompacks

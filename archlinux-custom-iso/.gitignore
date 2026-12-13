@@ -1,0 +1,7 @@
+/repository/
+/builds/
+/packages/calamares/src/
+/packages/calamares/pkg/
+/packages/calamares/*.pkg.tar.*
+/packages/calamares/*.src.tar.*
+/packages/calamares/*.log

@@ -20,6 +20,7 @@ virtualbox-guest-utils-nox
 sddm
 plasma-meta
 networkmanager
+calamares
 
 konsole
 dolphin

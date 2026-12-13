@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Install Arch Linux
+GenericName=Graphical Arch Linux Installer
+Comment=Start the Calamares installer
+Exec=sudo -E calamares
+Icon=calamares
+Terminal=false
+Categories=System;
+StartupNotify=true
