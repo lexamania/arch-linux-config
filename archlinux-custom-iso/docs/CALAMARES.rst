@@ -90,6 +90,21 @@ Run the build steps on an Arch Linux host from this repository's root.
    settings, Bluetooth, and PipeWire. ``services-systemd.conf`` enables
    NetworkManager, SDDM, and Bluetooth. PipeWire and WirePlumber are user
    services and start through systemd socket activation when a user logs in.
+   The installed-system package list explicitly includes NetworkManager
+   (enabled as a required service), ``dosfstools`` for formatting EFI/FAT
+   partitions, and both CPU microcode packages; the matching microcode is
+   used by the installed CPU.
+   ``os-prober`` is installed by default, and the installer sets
+   ``GRUB_DISABLE_OS_PROBER=false`` before Calamares generates GRUB's
+   configuration. GRUB can then add other operating systems it can detect on
+   available disks; detection depends on the disks and filesystems being
+   visible during installation.
+   The optional Laptop power management category offers KDE Power Profiles
+   (integrated with Plasma) or TLP (advanced tuning, with NetworkManager radio
+   integration and KDE profile support). Select only one: the installer
+   rejects choosing both. The selected service is enabled in the installed
+   system; TLP also masks systemd-rfkill units to avoid conflicting radio
+   management.
    The Development category has a hidden ``Common development packages``
    payload. Packages listed there are installed whenever any Development
    option is selected; add shared official names or ``aur:`` entries to its

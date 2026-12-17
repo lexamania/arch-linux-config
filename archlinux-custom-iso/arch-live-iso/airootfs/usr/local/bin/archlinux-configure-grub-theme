@@ -10,51 +10,56 @@ if [[ -z "$target_root" || ! -d "$target_root" ]]; then
     exit 2
 fi
 
-if [[ ! -d "$themes_dir" ]]; then
-    printf 'No custom GRUB theme directory found; leaving GRUB defaults unchanged.\n'
-    exit 0
-fi
-
-mapfile -d '' -t theme_dirs < <(
-    find "$themes_dir" -mindepth 1 -maxdepth 1 -type d -print0
-)
-
-if (( ${#theme_dirs[@]} == 0 )); then
-    printf 'No custom GRUB theme found; leaving GRUB defaults unchanged.\n'
-    exit 0
-fi
-
-if (( ${#theme_dirs[@]} != 1 )); then
-    printf 'Expected exactly one GRUB theme directory in %s, found %s.\n' \
-        "$themes_dir" "${#theme_dirs[@]}" >&2
-    exit 1
-fi
-
-theme_name="${theme_dirs[0]##*/}"
-if [[ ! "$theme_name" =~ ^[A-Za-z0-9._-]+$ ]]; then
-    printf 'Use only letters, numbers, dots, underscores, and hyphens in GRUB theme directory names: %s\n' \
-        "$theme_name" >&2
-    exit 1
-fi
-
-theme_file="${theme_dirs[0]}/theme.txt"
-if [[ ! -f "$theme_file" ]]; then
-    printf 'GRUB theme is missing its required theme.txt file: %s\n' "$theme_file" >&2
-    exit 1
-fi
-
 if [[ ! -f "$grub_defaults" ]]; then
     printf 'GRUB defaults file is missing from target: %s\n' "$grub_defaults" >&2
     exit 1
 fi
 
+theme_name=""
+if [[ -d "$themes_dir" ]]; then
+    mapfile -d '' -t theme_dirs < <(
+        find "$themes_dir" -mindepth 1 -maxdepth 1 -type d -print0
+    )
+
+    if (( ${#theme_dirs[@]} > 1 )); then
+        printf 'Expected at most one GRUB theme directory in %s, found %s.\n' \
+            "$themes_dir" "${#theme_dirs[@]}" >&2
+        exit 1
+    fi
+
+    if (( ${#theme_dirs[@]} == 1 )); then
+        theme_name="${theme_dirs[0]##*/}"
+        if [[ ! "$theme_name" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            printf 'Use only letters, numbers, dots, underscores, and hyphens in GRUB theme directory names: %s\n' \
+                "$theme_name" >&2
+            exit 1
+        fi
+
+        if [[ ! -f "${theme_dirs[0]}/theme.txt" ]]; then
+            printf 'GRUB theme is missing its required theme.txt file: %s\n' "${theme_dirs[0]}/theme.txt" >&2
+            exit 1
+        fi
+    fi
+fi
+
 temporary_file="$(mktemp "${grub_defaults}.XXXXXX")"
 trap 'rm -f -- "$temporary_file"' EXIT
 
-awk '!/^[[:space:]]*GRUB_THEME=/' "$grub_defaults" > "$temporary_file"
-printf 'GRUB_THEME="/boot/grub/themes/%s/theme.txt"\n' "$theme_name" >> "$temporary_file"
+awk -v replace_theme="$([[ -n "$theme_name" ]] && printf true || printf false)" '
+    !/^[[:space:]]*GRUB_DISABLE_OS_PROBER=/ &&
+    !(replace_theme == "true" && /^[[:space:]]*GRUB_THEME=/)
+' "$grub_defaults" > "$temporary_file"
+if [[ -n "$theme_name" ]]; then
+    printf 'GRUB_THEME="/boot/grub/themes/%s/theme.txt"\n' "$theme_name" >> "$temporary_file"
+fi
+printf 'GRUB_DISABLE_OS_PROBER=false\n' >> "$temporary_file"
 chmod --reference="$grub_defaults" "$temporary_file"
 chown --reference="$grub_defaults" "$temporary_file"
 mv -- "$temporary_file" "$grub_defaults"
 
-printf 'Configured GRUB theme: %s\n' "$theme_name"
+if [[ -n "$theme_name" ]]; then
+    printf 'Configured GRUB theme: %s\n' "$theme_name"
+else
+    printf 'No custom GRUB theme found; left the current theme unchanged.\n'
+fi
+printf 'Enabled GRUB os-prober integration.\n'
