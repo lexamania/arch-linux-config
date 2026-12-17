@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+readonly builder="calamares-aur-builder"
+readonly aur_url="https://aur.archlinux.org"
+readonly package="${1:-}"
+
+if [[ ! "$package" =~ ^[A-Za-z0-9][A-Za-z0-9@._+-]*$ ]]; then
+    printf 'Invalid AUR package base: %s\n' "$package" >&2
+    exit 2
+fi
+
+if (( EUID != 0 )); then
+    printf 'This installer helper must be run as root so it can install dependencies and built packages.\n' >&2
+    exit 2
+fi
+
+if ! getent passwd "$builder" >/dev/null; then
+    useradd --system --user-group --no-create-home --home-dir /nonexistent \
+        --shell /usr/bin/nologin "$builder"
+fi
+
+builder_entry="$(getent passwd "$builder")"
+IFS=: read -r _ _ builder_uid _ _ _ builder_shell <<< "$builder_entry"
+if [[ "$builder_uid" == "0" || "$builder_shell" != "/usr/bin/nologin" ]]; then
+    printf 'Refusing to build with an unexpected %s account.\n' "$builder" >&2
+    exit 2
+fi
+
+workdir=""
+metadata_dir=""
+cleanup() {
+    if [[ -n "$workdir" ]]; then
+        rm -rf -- "$workdir"
+    fi
+    if [[ -n "$metadata_dir" ]]; then
+        rm -rf -- "$metadata_dir"
+    fi
+}
+trap cleanup EXIT
+
+workdir="$(mktemp -d "/var/tmp/archlinux-aur-${package}.XXXXXX")"
+metadata_dir="$(mktemp -d /var/tmp/archlinux-aur-metadata.XXXXXX)"
+chmod 0700 "$metadata_dir"
+chown "$builder:$builder" "$workdir"
+install -d -o "$builder" -g "$builder" -m 0750 "$workdir/home"
+
+runuser --user "$builder" -- env HOME="$workdir/home" GIT_CONFIG_NOSYSTEM=1 \
+    git clone --depth 1 -- "$aur_url/$package.git" "$workdir/source"
+
+runuser --user "$builder" -- env HOME="$workdir/home" \
+    /usr/bin/bash -c 'cd "$1" && exec makepkg --printsrcinfo' _ "$workdir/source" \
+    > "$metadata_dir/SRCINFO"
+
+mapfile -t package_bases < <(awk -F ' = ' '$1 == "pkgbase" { print $2 }' "$metadata_dir/SRCINFO")
+if (( ${#package_bases[@]} != 1 )) || [[ "${package_bases[0]}" != "$package" ]]; then
+    printf 'AUR metadata does not match the requested package base: %s\n' "$package" >&2
+    exit 1
+fi
+
+architecture="$(uname -m)"
+mapfile -t dependencies < <(
+    awk -F ' = ' -v arch="$architecture" '
+        $1 == "depends" || $1 == "makedepends" || $1 == "checkdepends" ||
+        $1 == "depends_" arch || $1 == "makedepends_" arch || $1 == "checkdepends_" arch {
+            dependency = $2
+            sub(/[<>=].*$/, "", dependency)
+            print dependency
+        }
+    ' "$metadata_dir/SRCINFO" | sort -u
+)
+
+for dependency in "${dependencies[@]}"; do
+    if [[ ! "$dependency" =~ ^[A-Za-z0-9][A-Za-z0-9@._+-]*$ ]]; then
+        printf 'Unsupported dependency entry in AUR metadata: %s\n' "$dependency" >&2
+        exit 1
+    fi
+done
+
+if (( ${#dependencies[@]} > 0 )); then
+    pacman --noconfirm --needed -S "${dependencies[@]}"
+fi
+
+runuser --user "$builder" -- env HOME="$workdir/home" \
+    /usr/bin/bash -c 'cd "$1" && exec makepkg --noconfirm --cleanbuild --force --nodeps' \
+    _ "$workdir/source"
+runuser --user "$builder" -- env HOME="$workdir/home" \
+    /usr/bin/bash -c 'cd "$1" && exec makepkg --packagelist' _ "$workdir/source" \
+    > "$metadata_dir/package-list"
+
+mapfile -t package_files < "$metadata_dir/package-list"
+if (( ${#package_files[@]} == 0 )); then
+    printf 'makepkg did not produce any package files for %s.\n' "$package" >&2
+    exit 1
+fi
+
+chown -R root:root "$workdir"
+chmod -R go-w "$workdir"
+chmod 0700 "$workdir"
+validated_package_files=()
+for package_file in "${package_files[@]}"; do
+    if [[ "$package_file" != /* ]]; then
+        package_file="$workdir/source/$package_file"
+    fi
+    resolved_package_file="$(realpath -e -- "$package_file")"
+    case "$resolved_package_file" in
+        "$workdir/source/"*) ;;
+        *)
+            printf 'makepkg returned a package path outside its build directory.\n' >&2
+            exit 1
+            ;;
+    esac
+    if [[ ! -f "$resolved_package_file" || -L "$package_file" ]]; then
+        printf 'makepkg returned an invalid package file: %s\n' "$package_file" >&2
+        exit 1
+    fi
+    validated_package_files+=("$resolved_package_file")
+done
+
+pacman --noconfirm -U "${validated_package_files[@]}"

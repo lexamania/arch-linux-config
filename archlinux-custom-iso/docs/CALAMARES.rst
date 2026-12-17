@@ -49,8 +49,90 @@ Run the build steps on an Arch Linux host from this repository's root.
 6. Boot the ISO in a VM or on test hardware. Check that SDDM logs in as
    ``liveuser`` and the desktop has an ``Install Arch Linux`` icon.
 
+7. Calamares configuration is provided under
+   ``arch-live-iso/airootfs/etc/calamares``. The installer uses the live
+   ``C.UTF-8`` locale, which keeps its UI in English by default. The locale
+   page offers English (``en_US.UTF-8``), Ukrainian (``uk_UA.UTF-8``; the
+   language code is ``uk``, not ``ua``), and Russian (``ru_RU.UTF-8``).
+   ``arch-live-iso/airootfs/usr/share/i18n/SUPPORTED`` is intentionally
+   limited to those three choices for Calamares.
+8. The required base packages and the initial KDE desktop are listed in
+   ``arch-live-iso/airootfs/etc/calamares/modules/packages.conf``. Add
+   optional choices in
+   ``arch-live-iso/airootfs/etc/calamares/modules/netinstall.conf``. To show
+   a friendly checkbox label while hiding package names, make each choice a
+   visible group with a nested hidden package payload. Official and AUR
+   packages can be mixed in that payload::
+
+     - name: "Friendly checkbox name"
+       description: "What this choice installs."
+       selected: false
+       subgroups:
+         - name: "Package payload"
+           description: "Hidden list of packages installed for this choice."
+           hidden: true
+           selected: true
+           packages:
+             - firefox
+             - aur:aur-package-base
+
+   Plain names such as ``firefox`` are installed from the enabled Arch
+   repositories. Names prefixed with ``aur:`` are fetched from the AUR,
+   built as an unprivileged user, and installed with Pacman. Their declared
+   dependencies must be available in the enabled official repositories;
+   AUR-on-AUR dependencies are not resolved automatically. Review each
+   PKGBUILD before offering it: build scripts are untrusted code, and package
+   install scripts run with system privileges.
+   Friendly names and descriptions are maintained manually in the config;
+   repository mirror metadata is not used to generate them. Netinstall and
+   AUR builds need an internet connection. The base install uses
+   ``plasma-meta`` and includes Plasma network/audio integration, SDDM
+   settings, Bluetooth, and PipeWire. ``services-systemd.conf`` enables
+   NetworkManager, SDDM, and Bluetooth. PipeWire and WirePlumber are user
+   services and start through systemd socket activation when a user logs in.
+   The Development category has a hidden ``Common development packages``
+   payload. Packages listed there are installed whenever any Development
+   option is selected; add shared official names or ``aur:`` entries to its
+   ``packages`` list.
+   The Graphics drivers category offers AMD Radeon, Intel, NVIDIA's open
+   kernel module for Turing-and-newer cards, and Nouveau choices. Select
+   based on the hardware in the computer where Arch will be installed; the
+   installer does not detect the target GPU automatically. For NVIDIA, choose
+   only one of the two NVIDIA options because Calamares presents checkboxes
+   and does not enforce mutual exclusion. Older NVIDIA cards may need a
+   version-specific legacy driver; check current Arch support before adding
+   one. Vulkan driver packages bring their matching Vulkan loader as a
+   dependency. The 32-bit Mesa/Vulkan packages support 32-bit games and
+   Proton; the installer enables the target's multilib repository before
+   package installation. Intel includes the current media driver plus the
+   legacy VA-API driver for older hardware; Mesa provides video acceleration
+   on supported AMD and Nouveau hardware. An optional diagnostics choice
+   includes ``vulkan-tools`` (``vulkaninfo``) and ``libva-utils`` (``vainfo``).
+9. To copy prepared theme files into the installed system, put them under
+   ``arch-live-iso/airootfs/usr/share/archlinux-custom-iso/target-overlay``.
+   Treat that directory as the target system's ``/``: for example, put
+   system-wide KDE themes under ``usr/share/plasma/look-and-feel``, icon
+   themes under ``usr/share/icons``, and SDDM themes under
+   ``usr/share/sddm/themes``. Put per-user KDE settings under
+   ``etc/skel/.config`` or ``etc/skel/.local/share``; Calamares copies these
+   defaults when it creates the user. The installer copies the overlay after
+   the target is mounted but before packages are installed and the user is
+   created. Keep the directory structure and filenames intact. This can
+   overwrite matching files in the target, so only include files you intend
+   to install.
+10. To install a GRUB theme, put its files in
+    ``arch-live-iso/airootfs/usr/share/archlinux-custom-iso/target-overlay/boot/grub/themes/<theme-name>/``.
+    The theme's ``theme.txt`` must be directly inside that directory, for
+    example ``.../themes/my-theme/theme.txt``. Use only letters, numbers,
+    dots, underscores, and hyphens in ``<theme-name>``. The installer copies
+    the files to the installed system, then configures
+    ``/etc/default/grub`` before Calamares runs its GRUB bootloader step,
+    which regenerates ``/boot/grub/grub.cfg``. Leave the theme directory
+    empty/absent to keep the default GRUB appearance. Exactly one GRUB theme
+    directory is supported; multiple theme directories stop the installation
+    at the configuration step rather than choosing an arbitrary one.
+
 For future package updates, change ``pkgver``, ``pkgrel``, and the verified
 source checksum in ``packages/calamares/PKGBUILD``. Calamares is packaged and
-launchable; distribution-specific Calamares settings and module configuration
-for the target installation still need to be added before using it to install
-the finished system.
+launchable and now has an Arch-oriented installation sequence and module
+configuration in the ISO airootfs.

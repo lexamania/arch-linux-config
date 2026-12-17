@@ -19,8 +19,8 @@ var layout = {
                     "DialogWidth": "810"
                 },
                 "/Wallpaper/org.kde.image/General": {
-                    "Image": "file:///home/lex/.local/share/wallpapers/Spirited Away/",
-                    "SlidePaths": "/home/lex/.local/share/wallpapers/,/usr/share/wallpapers/"
+                    "Image": "file:///usr/share/wallpapers/Spirited Away/",
+                    "SlidePaths": "/usr/share/wallpapers/"
                 }
             },
             "wallpaperPlugin": "org.kde.image"
@@ -127,6 +127,8 @@ var layout = {
                     "wallpaperplugin": "org.kde.image"
                 }
             },
+            "floating": true,
+            "floatingApplets": false,
             "height": 2.125,
             "hiding": "normal",
             "lengthMode": "fill",
